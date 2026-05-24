@@ -2762,9 +2762,25 @@ async function main() {
   }
 
   if (flags.acp) {
-    const { ACPAdapter } = require('../src/adapters/acp');
-    const adapter = new ACPAdapter(runAgentLoop, config);
-    adapter.start();
+    const { NanobotACPServer } = require('../src/adapters/nanobot_acp');
+    const server = new NanobotACPServer({
+      config,
+      cwd: process.cwd(),
+      executeTool: (name, args) => _executeToolModule(name, args, {
+        _fullscreenRef: null,
+        mcpCall: mcpCall || null,
+        memoryStore: memoryStore || null,
+        pluginLoader: pluginLoader || null,
+        mcpClient: mcpClient || null,
+        flags,
+        config,
+        tui,
+      }),
+      getAllTools: () => ALL_TOOLS ? [...TOOLS, ...COMPOUND_TOOLS] : [],
+      mcpCall: mcpCall || null,
+      memoryStore: memoryStore || null,
+    });
+    server.start();
     return;
   }
 
