@@ -11,6 +11,7 @@
 // - Communication over stdio (JSON-RPC similar to MCP/LSP)
 
 const readline = require('readline');
+const { SmallCode } = require('../api');
 
 class ACPAdapter {
   constructor(agentLoop, config) {
@@ -22,6 +23,12 @@ class ACPAdapter {
       chat: true,
       diagnostics: true,
     };
+    this._agent = new SmallCode({
+      model: config?.model?.name || process.env.SMALLCODE_MODEL || '',
+      baseUrl: config?.model?.baseUrl || process.env.SMALLCODE_BASE_URL || 'http://localhost:1234/v1',
+      apiKey: config?.model?.apiKey || process.env.OPENAI_API_KEY || null,
+      cwd: process.cwd(),
+    });
   }
 
   start() {
@@ -75,7 +82,6 @@ class ACPAdapter {
   }
 
   async _runPrompt(text, context) {
-    // Build augmented prompt with IDE context
     let augmented = text;
 
     if (context?.file) {
@@ -86,24 +92,29 @@ class ACPAdapter {
     }
 
     if (context?.diagnostics?.length > 0) {
-      augmented += '\n\nIDE diagnostics:\n' + context.diagnostics.map(d => 
+      augmented += '\n\nIDE diagnostics:\n' + context.diagnostics.map(d =>
         `  ${d.severity} ${d.file}:${d.line}: ${d.message}`
       ).join('\n');
     }
 
-    // Run through SmallCode's agent loop
-    // This is a simplified version — full integration would maintain conversation state
-    const result = { actions: [], message: '' };
-
     try {
-      // Delegate to the agent loop and capture results
-      // In full integration, this would use the same runAgentLoop
-      result.message = `Processed: ${text.slice(0, 100)}`;
+      const result = await this._agent.run(augmented);
+      return {
+        actions: result.toolCalls.map(tc => ({
+          name: tc.name,
+          args: tc.args,
+          result: tc.result,
+          error: tc.error,
+        })),
+        message: result.response || result.error || '(no response)',
+        filesCreated: result.filesCreated,
+        filesEdited: result.filesEdited,
+        tokensUsed: result.tokensUsed,
+        duration: result.duration,
+      };
     } catch (e) {
-      result.message = `Error: ${e.message}`;
+      return { actions: [], message: `Error: ${e.message}` };
     }
-
-    return result;
   }
 
   _send(msg) {
